@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>幼儿识字考核系统 · 多字库内置</title>
+    <!-- SheetJS 用于解析 Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <!-- PDF.js 用于解析 PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script>
+        // 配置 PDF.js worker (必须)
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background: linear-gradient(145deg, #f0f5fe 0%, #e6edf7 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+            padding: 16px;
+        }
+        .app-container {
+            max-width: 880px;
+            width: 100%;
+            background: rgba(255,255,255,0.9);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-radius: 56px;
+            box-shadow: 0 30px 50px -20px #1e293b50, 0 10px 20px -5px rgba(0,0,0,0.1);
+            border: 1px solid rgba(255,255,255,0.6);
+            padding: 30px 28px;
+        }
+        h1 {
+            font-size: 2.2rem;
+            font-weight: 650;
+            color: #0b1e33;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 22px;
+            letter-spacing: -0.5px;
+        }
+        h1:before {
+            content: '🧸';
+            font-size: 2.5rem;
+        }
+        /* 库选择栏 */
+        .library-bar {
+            background: #ffffffd6;
+            border-radius: 60px;
+            padding: 16px 20px;
+            margin-bottom: 28px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 15px;
+            box-shadow: inset 0 2px 6px #00000008, 0 8px 14px -12px #1e293b;
+            border: 1px solid #eef2f8;
+        }
+        .library-select {
+            flex: 2 1 200px;
+            padding: 14px 24px;
+            border-radius: 50px;
+            border: 2px solid #cbd5e1;
+            background: white;
+            font-size: 1.2rem;
+            font-weight: 500;
+            color: #0f172a;
+            outline: none;
+            cursor: pointer;
+            appearance: none;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="%23334155" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>');
+            background-repeat: no-repeat;
+            background-position: right 1.2rem center;
+            background-size: 1.8rem;
+        }
+        .library-select:focus {
+            border-color: #f97316;
+        }
+        .file-add-label {
+            background: #f97316;
+            color: white;
+            padding: 14px 28px;
+            border-radius: 60px;
+            font-weight: 600;
+            font-size: 1.1rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: 0.15s;
+            white-space: nowrap;
+            box-shadow: 0 8px 14px -8px #f97316;
+        }
+        .file-add-label:hover {
+            background: #ea580c;
+        }
+        .file-add-label input {
+            display: none;
+        }
+        .lib-badge {
+            background: #e9f0fa;
+            border-radius: 40px;
+            padding: 8px 22px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #1e293b;
+            border: 1px solid #b9c9dd;
+            white-space: nowrap;
+        }
+        .lib-badge span {
+            color: #f97316;
+            font-size: 2rem;
+            font-weight: 700;
+            margin-right: 5px;
+        }
+        .reset-small {
+            background: white;
+            border: 2px solid #cbd5e1;
+            padding: 12px 22px;
+            border-radius: 40px;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            transition: 0.15s;
+            font-size: 1rem;
+        }
+        .reset-small:hover {
+            background: #f1f5f9;
+            border-color: #f97316;
+            color: #f97316;
+        }
+        /* 大字区域 */
+        .character-stage {
+            background: white;
+            border-radius: 70px;
+            padding: 30px 20px;
+            margin: 15px 0 30px;
+            text-align: center;
+            box-shadow: 0 20px 30px -12px rgba(0,0,0,0.15), inset 0 -1px 0 #ffffff;
+            border: 2px solid #e9edf4;
+        }
+        .current-char {
+            font-size: 13rem;
+            font-weight: 600;
+            line-height: 1;
+            color: #000000;
+            letter-spacing: 4px;
+            text-shadow: 0 8px 15px rgba(0,0,0,0.05);
+            margin: 0;
+            word-break: break-word;
+        }
+        .char-placeholder {
+            font-size: 5rem;
+            color: #a3b6cc;
+        }
+        /* 纯图标按钮 */
+        .action-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 40px;
+            margin: 20px 0 30px;
+        }
+        .icon-btn {
+            flex: 1 1 200px;
+            border: none;
+            background: white;
+            padding: 40px 20px;
+            border-radius: 120px;
+            font-size: 7rem;
+            font-weight: 400;
+            box-shadow: 0 22px 32px -14px rgba(0,0,0,0.25);
+            cursor: pointer;
+            transition: all 0.12s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 5px solid transparent;
+            line-height: 1;
+        }
+        .icon-btn:active {
+            transform: translateY(5px);
+            box-shadow: 0 8px 18px -8px rgba(0,0,0,0.2);
+        }
+        .btn-cross {
+            background: #fee2e2;
+            color: #b91c1c;
+            border-color: #fecaca;
+        }
+        .btn-cross:hover {
+            background: #fecaca;
+            border-color: #f87171;
+        }
+        .btn-tick {
+            background: #dcfce7;
+            color: #166534;
+            border-color: #bbf7d0;
+        }
+        .btn-tick:hover {
+            background: #bbf7d0;
+            border-color: #4ade80;
+        }
+        /* 统计卡片 */
+        .stats-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            background: #f1f7fd;
+            border-radius: 48px;
+            padding: 20px 24px;
+            margin: 28px 0 20px;
+            border: 1px solid #d9e2ef;
+        }
+        .stat-item {
+            flex: 1 1 130px;
+            background: white;
+            border-radius: 36px;
+            padding: 14px 6px;
+            text-align: center;
+            box-shadow: 0 6px 12px -10px #1e293b;
+        }
+        .stat-label {
+            font-size: 1rem;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+        .stat-number {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+        .export-btn {
+            background: #f97316;
+            border: none;
+            color: white;
+            padding: 18px 32px;
+            border-radius: 60px;
+            font-size: 1.3rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            box-shadow: 0 10px 18px -6px #fdba74;
+            cursor: pointer;
+            transition: 0.15s;
+            border: 2px solid transparent;
+            margin-top: 6px;
+        }
+        .export-btn:hover {
+            background: #ea580c;
+        }
+        .footer-hint {
+            color: #5f6f84;
+            font-size: 0.95rem;
+            margin-top: 24px;
+            text-align: center;
+            border-top: 2px dashed #d1d9e6;
+            padding-top: 18px;
+        }
+        .button-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        .loading-tip {
+            display: inline-block;
+            background: #ffe6c9;
+            border-radius: 40px;
+            padding: 6px 18px;
+            color: #b45b0f;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <h1>幼儿识字考核系统</h1>
+
+    <!-- 库管理栏 -->
+    <div class="library-bar">
+        <select class="library-select" id="librarySelect"></select>
+        <label class="file-add-label" id="fileAddLabel">
+            ➕ 新增字库 (Excel/PDF)
+            <input type="file" id="uploadLibInput" accept=".txt,.csv,.xls,.xlsx,.pdf,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf">
+        </label>
+        <div class="lib-badge"><span id="totalChars">0</span> 字</div>
+        <button class="reset-small" id="resetStatsBtn">🗂️ 重置标记</button>
+    </div>
+
+    <!-- 大字区 -->
+    <div class="character-stage">
+        <div class="current-char" id="currentCharDisplay">苗</div>
+    </div>
+
+    <!-- 纯图标按钮 左叉右勾 -->
+    <div class="action-row">
+        <button class="icon-btn btn-cross" id="unknownBtn" aria-label="不认识">✗</button>
+        <button class="icon-btn btn-tick" id="knownBtn" aria-label="认识">✓</button>
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid">
+        <div class="stat-item">
+            <div class="stat-label">✅ 已认识</div>
+            <div class="stat-number" id="knownCount">0</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">❌ 不认识</div>
+            <div class="stat-number" id="unknownCount">0</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">📚 未考核</div>
+            <div class="stat-number" id="untestedCount">0</div>
+        </div>
+    </div>
+
+    <!-- 导出区域 -->
+    <div class="button-group">
+        <button class="export-btn" id="exportUnknownBtn">
+            ⬇️ 导出不认识的字 (含时间)
+        </button>
+        <span style="color:#5e738e;" id="processingHint"></span>
+    </div>
+
+    <div class="footer-hint">
+        ✦ 内置萌芽(80)、飞跃(160)、成长(200)、探索(100) ✦ 支持上传 .txt .csv .xls .xlsx .pdf 提取汉字 ✦ 点击图标标记，导出带时间戳
+    </div>
+</div>
+
+<script>
+(function() {
+    // ---------- 内置字库：根据提供的四个篇目构建 ----------
+
+    // 萌芽篇80字（原有）
+    const MENGYA = [
+        "兔","鸟","白","云","太","阳","月","星","毛","虫",
+        "吃","草","口","花","叶","果","飞","跑","鸡","在",
+        "它","狗","朋","友","玩","真","开","心","雨","点",
+        "跳","快","乐","水","宝","爸","高","兴","画","爱",
+        "黑","老","鼠","睡","觉","妈","家","松","田","鸭",
+        "鱼","气","喜","欢","朵","风","雪","手","四","五",
+        "六","七","八","九","十","色","想","红","黄","蓝",
+        "绿","爷","种","生","苗","收","长","青","蛙","谁"
+    ];
+
+    // 飞跃篇160字（按照表格顺序，16行×10列）
+    const FEIYUE = [
+        "呢","蜜","车","问","吗","呀","蜂","灯","包","甜",
+        "己","晚","牙","关","贝","海","哭","火","谢","工",
+        "藏","球","当","干","空","早","妹","龙","午","林",
+        "样","像","森","明","李","乌","园","今","啦","菜",
+        "雷","丁","姐","喝","把","得","害","刚","床","外",
+        "每","饭","停","电","安","学","等","自","肚","喊",
+        "窗","怕","石","皮","久","芽","拿","光","音","放",
+        "被","更","圆","尾","才","叔","片","金","别","香",
+        "送","采","刀","办","群","给","件","怎","衣","游",
+        "力","彩","半","法","伙","厂","见","穿","远","加",
+        "短","伴","无","浪","凉","元","影","竹","块","同",
+        "处","然","分","动","市","现","乡","广","戏","行",
+        "时","年","阴","弯","交","节","男","站","比","常",
+        "京","再","沙","知","迷","病","目","作","近","医",
+        "闪","旗","奇","鸦","护","活","因","台","但","信",
+        "抱","道","最","越","相","全","合","新","保","师"
+    ];
+
+    // 成长篇200字（20行×10列）
+    const CHENGZHANG = [
+        "千","拉","吓","本","书","国","笔","入","间","场",
+        "已","暖","买","晶","平","第","将","故","事","船",
+        "清","晴","话","汽","响","次","龟","伞","胖","体",
+        "岛","脸","闷","伤","房","告","诉","背","帮","肉",
+        "岁","纸","机","抬","轻","班","跟","落","连","直",
+        "醒","非","城","各","脚","步","饿","桌","万","洞",
+        "扔","静","吵","闹","操","定","运","网","满","意",
+        "洗","净","原","思","内","忙","些","怪","候","消",
+        "息","带","接","流","古","写","文","字","独","壮",
+        "院","江","服","结","百","双","挂","茶","足","棋",
+        "阵","杏","棵","升","枝","观","串","伸","爪","尖",
+        "许","数","舌","梳","颗","经","情","亲","巾","尘",
+        "望","温","羽","页","旁","死","册","梦","支","共",
+        "惊","决","猴","票","急","雁","蜘","蛛","忘","总",
+        "桃","该","课","苹","校","迟","记","照","搬","楼",
+        "织","业","招","热","扇","煮","汤","夜","摇","众",
+        "物","遇","您","令","句","躺","蛋","完","通","语",
+        "昨","乱","立","冷","祥","露","细","习","窝","莲",
+        "眉","饱","暑","冰","寒","冻","禾","具","往","丢",
+        "裙","视","散","椅","诗","熟","词","井","邻","居"
+    ];
+
+    // 探索篇100字（10行×10列）
+    const TANSUO = [
+        "公","主","头","发","她","很","用","叫","羊","身",
+        "亮","牛","猪","正","马","奶","啊","熊","夏","猫",
+        "走","笑","象","玉","巴","秋","春","听","土","两",
+        "冬","蚁","吧","蝴","丽","向","回","哥","门","西",
+        "东","找","蝶","王","吹","河","蚂","坐","木","让",
+        "先","瓜","树","几","女","美","孩","声","请","米",
+        "眼","弟","虎","耳","唱","住","变","抓","打","捉",
+        "会","爬","仙","从","睛","鼻","张","嘴","南","北",
+        "拍","做","歌","边","舞","进","条","燕","低","桥",
+        "路","角","顶","掉","前","后","左","右","豆","慢"
+    ];
+
+    // ---------- 全局数据结构 ----------
+    const libraries = {
+        '萌芽篇': MENGYA,
+        '飞跃篇': FEIYUE,
+        '成长篇': CHENGZHANG,
+        '探索篇': TANSUO
+    };
+
+    let currentLibName = '萌芽篇';
+    let allChars = [...MENGYA];
+    let knownSet = new Set();
+    let unknownMap = new Map();   // 汉字 -> 最后标记时间(Date)
+    let currentChar = '';
+
+    // DOM 元素
+    const libSelect = document.getElementById('librarySelect');
+    const totalSpan = document.getElementById('totalChars');
+    const knownSpan = document.getElementById('knownCount');
+    const unknownSpan = document.getElementById('unknownCount');
+    const untestedSpan = document.getElementById('untestedCount');
+    const currentDisplay = document.getElementById('currentCharDisplay');
+    const unknownBtn = document.getElementById('unknownBtn');
+    const knownBtn = document.getElementById('knownBtn');
+    const uploadInput = document.getElementById('uploadLibInput');
+    const resetBtn = document.getElementById('resetStatsBtn');
+    const exportBtn = document.getElementById('exportUnknownBtn');
+    const processingHint = document.getElementById('processingHint');
+
+    // ---------- 辅助函数 ----------
+    function refreshUI() {
+        const total = allChars.length;
+        totalSpan.innerText = total;
+        knownSpan.innerText = knownSet.size;
+        unknownSpan.innerText = unknownMap.size;
+        const untested = total - knownSet.size - unknownMap.size;
+        untestedSpan.innerText = untested >= 0 ? untested : 0;
+
+        if (currentChar && allChars.length > 0) {
+            currentDisplay.innerText = currentChar;
+            currentDisplay.classList.remove('char-placeholder');
+        } else {
+            currentDisplay.innerText = '无字';
+            currentDisplay.classList.add('char-placeholder');
+        }
+    }
+
+    function pickRandomChar() {
+        if (!allChars.length) return '';
+        const idx = Math.floor(Math.random() * allChars.length);
+        return allChars[idx];
+    }
+
+    function setRandomChar() {
+        if (allChars.length > 0) currentChar = pickRandomChar();
+        else currentChar = '';
+        refreshUI();
+    }
+
+    function resetMarks() {
+        knownSet.clear();
+        unknownMap.clear();
+        setRandomChar();
+    }
+
+    function loadLibrary(libName) {
+        if (!libraries[libName]) return;
+        currentLibName = libName;
+        allChars = libraries[libName];
+        resetMarks();
+        libSelect.value = libName;
+        refreshUI();
+    }
+
+    function renderLibraryDropdown() {
+        libSelect.innerHTML = '';
+        Object.keys(libraries).forEach(name => {
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            libSelect.appendChild(option);
+        });
+        libSelect.value = currentLibName;
+    }
+
+    // 提取汉字（去重）
+    function extractChineseCharacters(text) {
+        const matches = text.match(/[\u4e00-\u9fa5]/g);
+        if (!matches) return [];
+        return [...new Set(matches)];
+    }
+
+    // ---------- 文件处理：支持 txt/csv / excel / pdf ----------
+    function processFileAndAddLibrary(file) {
+        const fileName = file.name;
+        const fileExt = fileName.split('.').pop().toLowerCase();
+        const libName = fileName.replace(/\.[^/.]+$/, '') || '未命名库';
+
+        processingHint.innerText = '⏳ 解析文件中...';
+
+        if (fileExt === 'txt' || fileExt === 'csv') {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const text = e.target.result;
+                const chars = extractChineseCharacters(text);
+                finishAddLibrary(libName, chars);
+            };
+            reader.onerror = () => {
+                alert('读取文本文件失败');
+                processingHint.innerText = '';
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+        else if (fileExt === 'xls' || fileExt === 'xlsx') {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    let fullText = '';
+                    workbook.SheetNames.forEach(sheetName => {
+                        const sheet = workbook.Sheets[sheetName];
+                        // 使用 sheet_to_json 获取所有单元格文本
+                        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+                        rows.forEach(row => {
+                            row.forEach(cell => {
+                                if (cell != null) {
+                                    fullText += String(cell) + ' ';
+                                }
+                            });
+                        });
+                    });
+                    const chars = extractChineseCharacters(fullText);
+                    finishAddLibrary(libName, chars);
+                } catch (err) {
+                    alert('解析Excel失败：' + err.message);
+                    processingHint.innerText = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        else if (fileExt === 'pdf') {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const arrayBuffer = e.target.result;
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    let fullText = '';
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const textContent = await page.getTextContent();
+                        const pageText = textContent.items.map(item => item.str).join(' ');
+                        fullText += pageText + ' ';
+                    }
+                    const chars = extractChineseCharacters(fullText);
+                    finishAddLibrary(libName, chars);
+                } catch (err) {
+                    alert('解析PDF失败：' + err.message);
+                    processingHint.innerText = '';
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        else {
+            alert('不支持的文件类型，请上传 .txt .csv .xls .xlsx .pdf');
+            processingHint.innerText = '';
+        }
+    }
+
+    function finishAddLibrary(libName, chars) {
+        processingHint.innerText = '';
+        if (chars.length === 0) {
+            alert('文件中未检测到汉字，库未添加。');
+            return;
+        }
+        if (libraries[libName]) {
+            if (!confirm(`字库“${libName}”已存在，是否覆盖？`)) return;
+        }
+        libraries[libName] = chars;
+        renderLibraryDropdown();
+        loadLibrary(libName);
+    }
+
+    // 导出不认识列表（序号 + 汉字 + 时间）
+    function exportUnknown() {
+        if (unknownMap.size === 0) {
+            alert('当前库没有标记“不认识”的字。');
+            return;
+        }
+        const entries = Array.from(unknownMap.entries()).sort((a, b) => a[0].localeCompare(b[0], 'zh'));
+        let csvContent = "序号,汉字,不认识时间\n";
+        entries.forEach(([char, date], index) => {
+            const timeStr = date.toLocaleString('zh-CN', { hour12: false });
+            csvContent += `${index+1},${char},${timeStr}\n`;
+        });
+
+        const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.setAttribute('download', `不认识字_${currentLibName}_${new Date().toISOString().slice(0,10)}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    // ---------- 事件绑定 ----------
+    function handleUnknown() {
+        if (!allChars.length || !currentChar) return;
+        unknownMap.set(currentChar, new Date());
+        if (knownSet.has(currentChar)) knownSet.delete(currentChar);
+        setRandomChar();
+    }
+
+    function handleKnown() {
+        if (!allChars.length || !currentChar) return;
+        unknownMap.delete(currentChar);
+        knownSet.add(currentChar);
+        setRandomChar();
+    }
+
+    libSelect.addEventListener('change', (e) => {
+        const newLib = e.target.value;
+        if (libraries[newLib]) loadLibrary(newLib);
+    });
+
+    uploadInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        processFileAndAddLibrary(file);
+        uploadInput.value = ''; // 允许再次上传同一文件
+    });
+
+    resetBtn.addEventListener('click', () => {
+        if (allChars.length) resetMarks();
+    });
+
+    unknownBtn.addEventListener('click', handleUnknown);
+    knownBtn.addEventListener('click', handleKnown);
+    exportBtn.addEventListener('click', exportUnknown);
+
+    // 初始化
+    renderLibraryDropdown();
+    loadLibrary('萌芽篇');
+})();
+</script>
+</body>
+</html>
